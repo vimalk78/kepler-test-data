@@ -1,3 +1,5 @@
+image: alpine:latest
+
 pages:
   stage: deploy
   script:
@@ -25,5 +27,5 @@ pages:
   artifacts:
     paths:
       - public
-  only:
-    - main
+  rules:
+    - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH

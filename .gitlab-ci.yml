@@ -1,0 +1,29 @@
+pages:
+  stage: deploy
+  script:
+    - mkdir -p public/repeatability-20260310
+    - mkdir -p public/scaling-20260318
+    - cp results-20260310-202239/report.html public/repeatability-20260310/index.html
+    - cp results-scaling-20260318-191946/report.html public/scaling-20260318/index.html
+    - cp results-scaling-20260318-191946/model-report.html public/scaling-20260318/model-report.html
+    - |
+      cat > public/index.html <<'HTML'
+      <!DOCTYPE html>
+      <html><head><title>Kepler Test Reports</title>
+      <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 60px auto; color: #2c3e50; }
+        a { display: block; padding: 12px; margin: 8px 0; background: #f5f6fa;
+            border-radius: 8px; text-decoration: none; color: #2980b9; }
+        a:hover { background: #eef1f5; }
+      </style></head><body>
+      <h1>Kepler Test Reports</h1>
+      <a href="repeatability-20260310/">Repeatability Test (2026-03-10) — 5w/15w/30w</a>
+      <a href="scaling-20260318/">Scaling Test (2026-03-18) — 1w to 48w</a>
+      <a href="scaling-20260318/model-report.html">Power Model Report (2026-03-18)</a>
+      </body></html>
+      HTML
+  artifacts:
+    paths:
+      - public
+  only:
+    - main

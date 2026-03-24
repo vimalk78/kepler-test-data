@@ -79,6 +79,10 @@ CHART_GROUPS = [
     },
 ]
 
+# Seconds trimmed from end of each run window for CV calculation, to exclude
+# wind-down transients and termination artifacts (e.g. 0W pod power).
+CV_END_TRIM = 5
+
 SUMMARY_METRICS = ["rapl_w", "active_w", "idle_w", "pod_w",
                    "cpu_ratio", "cpu_user", "cpu_sys", "freq_mhz"]
 # Cards shown after each chart group
@@ -211,9 +215,10 @@ def summarize_from_timeseries(timeseries: dict, runs: list) -> dict:
     for key in SUMMARY_METRICS:
         points = timeseries.get(key, [])
         if points and intervals:
-            # Collect values within any load window
+            # Collect values within any steady-state load window, trimming
+            # 15s from the end to exclude wind-down / termination artifacts.
             values = [v for ts, v in points
-                      if any(s <= ts <= e for s, e in intervals)]
+                      if any(s <= ts < (e - CV_END_TRIM) for s, e in intervals)]
         else:
             # Fallback: instant snapshots from run data
             values = [r["during"][key] for r in runs if key in r.get("during", {})]
@@ -236,14 +241,23 @@ def generate_tab_content(idx: int, data: dict, timeseries: dict) -> str:
 
     # Build run phase annotations using actual load timestamps when available
     annotations = []
+    cv_windows = []
     for r in runs:
         load_start = r.get("load_start", 0)
         load_end = r.get("load_end", 0)
+        during_ts = r.get("during", {}).get("timestamp", 0)
         if load_start and load_end:
             annotations.append({
                 "run": r["run"],
                 "start": load_start - test_start,
                 "end": load_end - test_start,
+            })
+        # CV window: [during_snapshot, load_end - CV_END_TRIM]
+        if during_ts and load_end:
+            cv_windows.append({
+                "run": r["run"],
+                "start": during_ts - test_start,
+                "end": (load_end - CV_END_TRIM) - test_start,
             })
 
     # Convert timeseries to relative timestamps
@@ -348,6 +362,19 @@ def generate_tab_content(idx: int, data: dict, timeseries: dict) -> str:
                 f'backgroundColor: "rgba(231,76,60,0.08)", borderColor: "rgba(231,76,60,0.3)", '
                 f'borderWidth: 1, label: {{ display: true, content: "Run {ann["run"]}", '
                 f'position: "start", font: {{ size: 10 }} }} }}'
+            )
+        # CV window markers: vertical dashed lines showing the data range used
+        # for CV% calculation (after stabilize, before wind-down trim)
+        for cw in cv_windows:
+            annotation_js.append(
+                f'{{ type: "line", xMin: {cw["start"]:.1f}, xMax: {cw["start"]:.1f}, '
+                f'borderColor: "rgba(46,204,113,0.6)", borderWidth: 1.5, '
+                f'borderDash: [4, 4] }}'
+            )
+            annotation_js.append(
+                f'{{ type: "line", xMin: {cw["end"]:.1f}, xMax: {cw["end"]:.1f}, '
+                f'borderColor: "rgba(46,204,113,0.6)", borderWidth: 1.5, '
+                f'borderDash: [4, 4] }}'
             )
 
         html += f"""<div class="section">
@@ -745,7 +772,7 @@ def fetch_timeseries(data: dict) -> dict:
         print(f"    {key}...", end=" ", flush=True)
         timeseries[key] = query_range(thanos_url, token, promql,
                                       test_start - pre_margin,
-                                      test_end + post_margin, "15s")
+                                      test_end + post_margin, "5s")
         print(f"{len(timeseries[key])} pts")
     return timeseries
 

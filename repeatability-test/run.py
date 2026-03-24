@@ -665,8 +665,19 @@ def main():
         print("  Deleting job...")
         delete_job(run_num, args.namespace)
 
-        # Phase 8: Cooldown
+        # Phase 8: Wait for pod power metric to clear, then cooldown
         if run_num < num_runs:
+            print("  Waiting for pod power metric to reach zero...")
+            pod_query = queries["pod_w"]
+            clear_deadline = time.time() + 300  # 5 min max
+            while time.time() < clear_deadline:
+                pod_w = query_thanos(thanos_url, token, pod_query)
+                if pod_w < 1.0:
+                    print("  Pod power cleared.")
+                    break
+                time.sleep(15)
+            else:
+                print("  WARNING: pod power did not clear within 5 min", file=sys.stderr)
             print(f"  Cooldown: {args.cooldown}s...")
             time.sleep(args.cooldown)
 

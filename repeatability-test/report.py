@@ -261,15 +261,22 @@ def generate_tab_content(idx: int, data: dict, timeseries: dict) -> str:
             })
 
     # Convert timeseries to relative timestamps, inserting null points where
-    # gaps exceed 2× the step size so Chart.js (with spanGaps: false) breaks
+    # gaps exceed 2× the median step so Chart.js (with spanGaps: false) breaks
     # the line instead of drawing a misleading connection across cooldown gaps.
-    step = 5  # query step in seconds
     ts_datasets = {}
     for key, points in timeseries.items():
+        # Detect actual step from the data
+        if len(points) >= 2:
+            deltas = sorted(p[0] - points[i][0] for i, p in enumerate(points[1:]))
+            median_step = deltas[len(deltas) // 2]
+        else:
+            median_step = 15
+        gap_threshold = median_step * 2.5
+
         converted = []
         for i, p in enumerate(points):
-            if i > 0 and (p[0] - points[i - 1][0]) > step * 2:
-                converted.append({"x": points[i - 1][0] - test_start + step, "y": None})
+            if i > 0 and (p[0] - points[i - 1][0]) > gap_threshold:
+                converted.append({"x": points[i - 1][0] - test_start + median_step, "y": None})
             converted.append({"x": p[0] - test_start, "y": p[1]})
         ts_datasets[key] = converted
 

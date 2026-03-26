@@ -60,7 +60,7 @@
 
 <div class="header">
   <h1>Machine Power Model — Raw Signal Analysis</h1>
-  <div class="meta">Generated: 2026-03-19 00:14:14 &nbsp;|&nbsp; Node: ip-10-0-25-23.us-west-1.compute.internal (48 CPUs)
+  <div class="meta">Generated: 2026-03-26 22:28:32 &nbsp;|&nbsp; Node: ip-10-0-25-23.us-west-1.compute.internal (48 CPUs)
     &nbsp;|&nbsp; RAPL zone: aggregated-package
     &nbsp;|&nbsp; 261 samples across 9 worker levels</div>
   <div class="meta" style="margin-top:8px;">
@@ -181,6 +181,159 @@ new Chart(document.getElementById('chart-active'), {
       y: { title: { display: true, text: 'Active Power (W)' }, beginAtZero: true }
     },
     plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } }
+  }
+});
+</script>
+
+<div class="section">
+  <h2>Kepler Attribution vs Regression Model</h2>
+  <p style="font-size:13px; color:#636e72;">
+    Kepler attributes power proportionally to CPU time share:
+    <code>workload_power = (process_cpu / total_cpu) &times; RAPL</code>.
+    At low utilization, most of the power increase caused by the workload lands in
+    &ldquo;unattributed&rdquo; (idle) power. The regression model instead measures
+    how power <em>changes</em> with utilization, attributing the full marginal cost
+    to the workload.
+  </p>
+  <div style="overflow-x:auto;">
+    <table style="width:100%; border-collapse:collapse; font-size:13px; margin:16px 0;">
+      <thead>
+        <tr style="background:#f5f6fa; border-bottom:2px solid #ddd;">
+          <th style="padding:8px; text-align:left;">Workers</th>
+          <th style="padding:8px; text-align:right;">CPU %</th>
+          <th style="padding:8px; text-align:right;">RAPL (W)</th>
+          <th style="padding:8px; text-align:right;">Kepler<br>Attributed</th>
+          <th style="padding:8px; text-align:right;">Kepler<br>Unattributed</th>
+          <th style="padding:8px; text-align:right;">Regression<br>Attributed</th>
+          <th style="padding:8px; text-align:right;">Measured<br>Baseline</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">1w</td>
+          <td style="padding:8px; text-align:right;">2.8%</td>
+          <td style="padding:8px; text-align:right;">124.4</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">3.2</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">118.1</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">21.8</td>
+          <td style="padding:8px; text-align:right;">89.6</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">4w</td>
+          <td style="padding:8px; text-align:right;">9.0%</td>
+          <td style="padding:8px; text-align:right;">165.7</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">14.8</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">149.8</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">68.8</td>
+          <td style="padding:8px; text-align:right;">90.9</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">8w</td>
+          <td style="padding:8px; text-align:right;">17.3%</td>
+          <td style="padding:8px; text-align:right;">213.4</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">37.7</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">175.7</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">126.4</td>
+          <td style="padding:8px; text-align:right;">87.7</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">12w</td>
+          <td style="padding:8px; text-align:right;">25.6%</td>
+          <td style="padding:8px; text-align:right;">261.1</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">67.3</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">193.9</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">178.2</td>
+          <td style="padding:8px; text-align:right;">88.2</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">16w</td>
+          <td style="padding:8px; text-align:right;">33.9%</td>
+          <td style="padding:8px; text-align:right;">310.6</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">103.7</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">202.1</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">224.3</td>
+          <td style="padding:8px; text-align:right;">93.0</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">24w</td>
+          <td style="padding:8px; text-align:right;">50.6%</td>
+          <td style="padding:8px; text-align:right;">408.0</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">200.8</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">197.3</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">298.9</td>
+          <td style="padding:8px; text-align:right;">85.5</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">32w</td>
+          <td style="padding:8px; text-align:right;">67.3%</td>
+          <td style="padding:8px; text-align:right;">431.4</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">289.4</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">139.9</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">349.4</td>
+          <td style="padding:8px; text-align:right;">92.0</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">40w</td>
+          <td style="padding:8px; text-align:right;">83.8%</td>
+          <td style="padding:8px; text-align:right;">456.8</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">386.9</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">70.7</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">376.5</td>
+          <td style="padding:8px; text-align:right;">89.9</td>
+        </tr>
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">48w</td>
+          <td style="padding:8px; text-align:right;">99.6%</td>
+          <td style="padding:8px; text-align:right;">478.3</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">478.8</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">0.0</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">380.5</td>
+          <td style="padding:8px; text-align:right;">91.2</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="font-size:12px; color:#95a5a6;">
+    <strong>Kepler Attributed</strong>: <code>kepler_node_cpu_active_watts</code> &mdash;
+    power assigned to workloads by CPU time ratio.<br>
+    <strong>Kepler Unattributed</strong>: <code>kepler_node_cpu_idle_watts</code> &mdash;
+    RAPL minus attributed (misleadingly labeled &ldquo;idle&rdquo;).<br>
+    <strong>Regression Attributed</strong>: P<sub>active</sub>(U) from the decomposed model
+    &mdash; the power increase above measured baseline caused by utilization U.<br>
+    <strong>Measured Baseline</strong>: Average RAPL reading before any workload runs
+    (true idle power).
+  </p>
+  <div class="chart-container" style="height:350px;">
+    <canvas id="chart-kepler-vs-regression"></canvas>
+  </div>
+</div>
+<script>
+new Chart(document.getElementById('chart-kepler-vs-regression'), {
+  type: 'bar',
+  data: {
+    labels: ["1w (3%)", "4w (9%)", "8w (17%)", "12w (26%)", "16w (34%)", "24w (51%)", "32w (67%)", "40w (84%)", "48w (100%)"],
+    datasets: [
+      { label: 'Kepler Attributed (W)',
+         data: [3.2, 14.8, 37.7, 67.3, 103.7, 200.8, 289.4, 386.9, 478.8],
+         backgroundColor: 'rgba(230,126,34,0.7)', borderColor: 'rgba(230,126,34,1)', borderWidth: 1 },
+      { label: 'Regression Attributed (W)',
+         data: [21.8, 68.8, 126.4, 178.2, 224.3, 298.9, 349.4, 376.5, 380.5],
+         backgroundColor: 'rgba(39,174,96,0.7)', borderColor: 'rgba(39,174,96,1)', borderWidth: 1 },
+      { label: 'Actual Increase (RAPL - Baseline)',
+         data: [34.9, 74.8, 125.7, 172.9, 217.6, 322.6, 339.4, 366.9, 387.1],
+         backgroundColor: 'rgba(52,152,219,0.3)', borderColor: 'rgba(52,152,219,1)', borderWidth: 1 }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: {
+      y: { title: { display: true, text: 'Workload Power (W)' }, beginAtZero: true }
+    },
+    plugins: {
+      legend: { position: 'top' },
+      title: { display: true, text: 'How much power does the workload consume?',
+                font: { size: 14 } }
+    }
   }
 });
 </script>

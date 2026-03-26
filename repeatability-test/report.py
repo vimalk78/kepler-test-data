@@ -260,10 +260,18 @@ def generate_tab_content(idx: int, data: dict, timeseries: dict) -> str:
                 "end": (load_end - CV_END_TRIM) - test_start,
             })
 
-    # Convert timeseries to relative timestamps
+    # Convert timeseries to relative timestamps, inserting null points where
+    # gaps exceed 2× the step size so Chart.js (with spanGaps: false) breaks
+    # the line instead of drawing a misleading connection across cooldown gaps.
+    step = 5  # query step in seconds
     ts_datasets = {}
     for key, points in timeseries.items():
-        ts_datasets[key] = [{"x": p[0] - test_start, "y": p[1]} for p in points]
+        converted = []
+        for i, p in enumerate(points):
+            if i > 0 and (p[0] - points[i - 1][0]) > step * 2:
+                converted.append({"x": points[i - 1][0] - test_start + step, "y": None})
+            converted.append({"x": p[0] - test_start, "y": p[1]})
+        ts_datasets[key] = converted
 
     html = ""
 
@@ -352,7 +360,7 @@ def generate_tab_content(idx: int, data: dict, timeseries: dict) -> str:
             datasets_js.append(
                 f'{{ label: "{label}", data: {json.dumps(points)}, '
                 f'borderColor: "{color}", backgroundColor: "{color}20", '
-                f'borderWidth: 1.5, pointRadius: 0, fill: false, tension: 0.2 }}'
+                f'borderWidth: 1.5, pointRadius: 2, fill: false, tension: 0, spanGaps: false }}'
             )
 
         annotation_js = []

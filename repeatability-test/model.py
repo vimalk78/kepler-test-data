@@ -180,6 +180,14 @@ def extract_data_points(files):
         baseline_w = (sum(baseline_vals) / len(baseline_vals)
                       if baseline_vals else 0.0)
 
+        # Kepler's attribution values (for comparison, not used in model fitting)
+        kepler_active_vals = [r["during"].get("active_w", 0) for r in runs]
+        kepler_idle_vals = [r["during"].get("idle_w", 0) for r in runs]
+        kepler_active_w = (sum(kepler_active_vals) / len(kepler_active_vals)
+                           if kepler_active_vals else 0.0)
+        kepler_idle_w = (sum(kepler_idle_vals) / len(kepler_idle_vals)
+                         if kepler_idle_vals else 0.0)
+
         # Try to get per-sample timeseries points
         raw_keys = ("rapl_w", "cpu_user", "cpu_sys", "freq_mhz")
         samples = _aligned_ts_samples(ts, load_start, load_end, raw_keys)
@@ -195,6 +203,8 @@ def extract_data_points(files):
                     "baseline_w": baseline_w,
                     "workers": n_workers,
                     "label": label,
+                    "kepler_active_w": kepler_active_w,
+                    "kepler_idle_w": kepler_idle_w,
                 })
         else:
             # Fallback: single averaged point from "during" snapshot
@@ -211,6 +221,8 @@ def extract_data_points(files):
             metrics["baseline_w"] = baseline_w
             metrics["workers"] = n_workers
             metrics["label"] = label
+            metrics["kepler_active_w"] = kepler_active_w
+            metrics["kepler_idle_w"] = kepler_idle_w
             points.append(metrics)
 
     meta = {"node": node, "node_cpus": node_cpus, "rapl_zone": rapl_zone}
@@ -482,6 +494,8 @@ def _aggregate_by_worker(points):
             "rapl_w": mean("rapl_w"),
             "rapl_w_std": std("rapl_w"),
             "baseline_w": mean("baseline_w"),
+            "kepler_active_w": mean("kepler_active_w"),
+            "kepler_idle_w": mean("kepler_idle_w"),
         })
     return summaries
 
@@ -962,6 +976,97 @@ new Chart(document.getElementById('chart-active'), {{
       y: {{ title: {{ display: true, text: 'Active Power (W)' }}, beginAtZero: true }}
     }},
     plugins: {{ legend: {{ position: 'top', labels: {{ font: {{ size: 11 }} }} }} }}
+  }}
+}});
+</script>
+
+<div class="section">
+  <h2>Kepler Attribution vs Regression Model</h2>
+  <p style="font-size:13px; color:#636e72;">
+    Kepler attributes power proportionally to CPU time share:
+    <code>workload_power = (process_cpu / total_cpu) &times; RAPL</code>.
+    At low utilization, most of the power increase caused by the workload lands in
+    &ldquo;unattributed&rdquo; (idle) power. The regression model instead measures
+    how power <em>changes</em> with utilization, attributing the full marginal cost
+    to the workload.
+  </p>
+  <div style="overflow-x:auto;">
+    <table style="width:100%; border-collapse:collapse; font-size:13px; margin:16px 0;">
+      <thead>
+        <tr style="background:#f5f6fa; border-bottom:2px solid #ddd;">
+          <th style="padding:8px; text-align:left;">Workers</th>
+          <th style="padding:8px; text-align:right;">CPU %</th>
+          <th style="padding:8px; text-align:right;">RAPL (W)</th>
+          <th style="padding:8px; text-align:right;">Kepler<br>Attributed</th>
+          <th style="padding:8px; text-align:right;">Kepler<br>Unattributed</th>
+          <th style="padding:8px; text-align:right;">Regression<br>Attributed</th>
+          <th style="padding:8px; text-align:right;">Measured<br>Baseline</th>
+        </tr>
+      </thead>
+      <tbody>"""
+
+    # Build comparison table rows
+    summaries = _aggregate_by_worker(points)
+    dyn_coeffs = dyn_best["coeffs_asc"]
+    for s in summaries:
+        u = s["cpu_total"]
+        regression_active = sum(c * (u ** i) for i, c in enumerate(dyn_coeffs))
+        html += f"""
+        <tr style="border-bottom:1px solid #eee;">
+          <td style="padding:8px;">{s['workers']}w</td>
+          <td style="padding:8px; text-align:right;">{u*100:.1f}%</td>
+          <td style="padding:8px; text-align:right;">{s['rapl_w']:.1f}</td>
+          <td style="padding:8px; text-align:right; color:#e67e22;">{s['kepler_active_w']:.1f}</td>
+          <td style="padding:8px; text-align:right; color:#95a5a6;">{s['kepler_idle_w']:.1f}</td>
+          <td style="padding:8px; text-align:right; color:#27ae60;">{regression_active:.1f}</td>
+          <td style="padding:8px; text-align:right;">{s['baseline_w']:.1f}</td>
+        </tr>"""
+
+    html += f"""
+      </tbody>
+    </table>
+  </div>
+  <p style="font-size:12px; color:#95a5a6;">
+    <strong>Kepler Attributed</strong>: <code>kepler_node_cpu_active_watts</code> &mdash;
+    power assigned to workloads by CPU time ratio.<br>
+    <strong>Kepler Unattributed</strong>: <code>kepler_node_cpu_idle_watts</code> &mdash;
+    RAPL minus attributed (misleadingly labeled &ldquo;idle&rdquo;).<br>
+    <strong>Regression Attributed</strong>: P<sub>active</sub>(U) from the decomposed model
+    &mdash; the power increase above measured baseline caused by utilization U.<br>
+    <strong>Measured Baseline</strong>: Average RAPL reading before any workload runs
+    (true idle power).
+  </p>
+  <div class="chart-container" style="height:350px;">
+    <canvas id="chart-kepler-vs-regression"></canvas>
+  </div>
+</div>
+<script>
+new Chart(document.getElementById('chart-kepler-vs-regression'), {{
+  type: 'bar',
+  data: {{
+    labels: {json.dumps([f"{s['workers']}w ({s['cpu_total']*100:.0f}%)" for s in summaries])},
+    datasets: [
+      {{ label: 'Kepler Attributed (W)',
+         data: {json.dumps([round(s['kepler_active_w'], 1) for s in summaries])},
+         backgroundColor: 'rgba(230,126,34,0.7)', borderColor: 'rgba(230,126,34,1)', borderWidth: 1 }},
+      {{ label: 'Regression Attributed (W)',
+         data: {json.dumps([round(sum(c * (s['cpu_total'] ** i) for i, c in enumerate(dyn_coeffs)), 1) for s in summaries])},
+         backgroundColor: 'rgba(39,174,96,0.7)', borderColor: 'rgba(39,174,96,1)', borderWidth: 1 }},
+      {{ label: 'Actual Increase (RAPL - Baseline)',
+         data: {json.dumps([round(s['rapl_w'] - s['baseline_w'], 1) for s in summaries])},
+         backgroundColor: 'rgba(52,152,219,0.3)', borderColor: 'rgba(52,152,219,1)', borderWidth: 1 }}
+    ]
+  }},
+  options: {{
+    responsive: true, maintainAspectRatio: false,
+    scales: {{
+      y: {{ title: {{ display: true, text: 'Workload Power (W)' }}, beginAtZero: true }}
+    }},
+    plugins: {{
+      legend: {{ position: 'top' }},
+      title: {{ display: true, text: 'How much power does the workload consume?',
+                font: {{ size: 14 }} }}
+    }}
   }}
 }});
 </script>

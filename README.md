@@ -1,93 +1,199 @@
-# kepler-test-data
+<!-- SPDX-FileCopyrightText: 2025 The Kepler Authors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
+# Kepler Repeatability Test Data
 
+Tooling and results for measuring the repeatability of Kepler power metrics on bare-metal OpenShift clusters with RAPL hardware support.
 
-## Getting started
+This repository contains test scripts that deploy deterministic workloads, capture power metrics from Kepler and node-exporter, and generate interactive HTML reports showing measurement stability, power attribution accuracy, and power model fitting.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Quick Start
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+```bash
+# Install dependencies
+pip install requests numpy
 
-## Add your files
+# Log in to your OpenShift cluster
+oc login <cluster-url>
 
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+# Run a simple 3-iteration repeatability test
+python3 repeatability-test/run.py \
+  --iterations 60,60,60 --pi-digits 5000 \
+  --node <worker-node-name> --output results.json
+
+# Generate HTML report
+python3 repeatability-test/report.py results.json -o report.html
+
+# View in browser
+open report.html  # macOS
+xdg-open report.html  # Linux
+```
+
+## Test Types
+
+### Repeatability Tests
+
+Run the same workload multiple times to measure metric stability. Reports include:
+
+- Time-series charts with run phase annotations
+- CV% (Coefficient of Variation) cards for key metrics
+- Per-run comparison bar charts
+- Known artifacts documentation
+
+**Example**: Run 5 identical pi-calculation jobs and measure power variance
+
+```bash
+python3 repeatability-test/run.py \
+  --iterations 60,60,60,60,60 --workers 5 \
+  --node worker-0 --output results.json
+```
+
+### Scaling Tests
+
+Run workloads at different intensities (1-N workers) to fit power models. Reports include:
+
+- Power decomposition (idle + active)
+- Regression model fitting (5 candidate models)
+- Kepler attribution vs regression comparison
+- R², RMSE, and AICc model selection
+
+**Example**: Run tests at 1, 2, 3, 4, 5 worker levels and fit power models
+
+```bash
+./repeatability-test/run-scaling.sh \
+  --node worker-0 --workers "1,2,3,4,5"
+```
+
+## Prerequisites
+
+### Cluster Requirements
+
+- **OpenShift**: Bare-metal cluster (RAPL requires physical hardware)
+- **RAPL Hardware**: Intel or AMD server CPUs with power capping support
+- **User Workload Monitoring (UWM)**: Must be enabled to expose metrics to Thanos
+- **Kepler**: Deployed and scraping metrics (see requirements below)
+- **oc CLI**: Logged in with cluster-admin access
+
+### Python Dependencies
+
+```bash
+pip install requests numpy
+```
+
+- **requests**: Query Thanos for metrics
+- **numpy**: Fit power models (only needed for `model.py`)
+- Python 3.9 or later
+
+### Kepler Requirements
+
+This test suite requires Kepler with the **zero-power fix for disappeared pods**.
+
+**Why**: When test pods terminate, Prometheus staleness keeps the last non-zero power value for 5 minutes, making it appear pods are still consuming power. Kepler must emit `0W` with `state=running` for disappeared pods to work around this.
+
+**Verify your Kepler has this fix**:
+
+```bash
+# Check if Kepler emits zero-power metrics for disappeared pods
+oc exec -n kepler daemonset/kepler -- curl -s localhost:28282/metrics | \
+  grep 'kepler_pod_cpu_watts.*state="running".*} 0$'
+```
+
+If you see metrics with value `0`, your Kepler has the fix. If not, upgrade to a version with this feature.
+
+**Related Kepler changes**:
+
+- `internal/exporter/prometheus/collector/power_collector.go` - emits 0W for disappeared pods
+- `internal/monitor/pod.go` - zeros power on terminated pods
+- `test/e2e-k8s/terminated_test.go` - e2e tests for this behavior
+
+## Repository Structure
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.cee.redhat.com/openshift-power-monitoring/kepler-test-data.git
-git branch -M main
-git push -uf origin main
+kepler-test-data/
+├── README.md                    # This file
+├── CLAUDE.md                    # Project instructions (AI assistant context)
+├── .gitlab-ci.yml               # GitLab Pages deployment
+├── repeatability-test/          # Test scripts and documentation
+│   ├── README.md                # Detailed usage guide
+│   ├── run.py                   # Main test runner (deploys pi-calc jobs)
+│   ├── report.py                # HTML report generator (Chart.js, tabbed)
+│   ├── model.py                 # Power model fitting (regression analysis)
+│   ├── run-suite.sh             # Multi-config test orchestrator
+│   └── run-scaling.sh           # Scaling test orchestrator
+├── results-20260310-202239/     # Example: Multi-worker repeatability (5w/15w/30w)
+├── results-20260324-repeatability/  # Example: Single-worker repeatability (5w)
+└── results-scaling-20260318-191946/ # Example: Scaling test (1w-48w) + models
 ```
 
-## Integrate with your tools
+## Sample Reports
 
-* [Set up project integrations](https://gitlab.cee.redhat.com/openshift-power-monitoring/kepler-test-data/-/settings/integrations)
+Live reports are available on GitLab Pages:
 
-## Collaborate with your team
+- [Repeatability Test (2026-03-24) — 5w](https://openshift-power-monitoring.pages.gitlab.cee.redhat.com/kepler-test-data/repeatability-20260324/)
+- [Repeatability Test (2026-03-10) — 5w/15w/30w](https://openshift-power-monitoring.pages.gitlab.cee.redhat.com/kepler-test-data/repeatability-20260310/)
+- [Scaling Test (2026-03-18) — 1w to 48w](https://openshift-power-monitoring.pages.gitlab.cee.redhat.com/kepler-test-data/scaling-20260318/)
+- [Power Model Report (2026-03-18)](https://openshift-power-monitoring.pages.gitlab.cee.redhat.com/kepler-test-data/scaling-20260318/model-report.html)
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Documentation
 
-## Test and Deploy
+See [repeatability-test/README.md](repeatability-test/README.md) for:
 
-Use the built-in continuous integration in GitLab.
+- Detailed script documentation (all command-line options)
+- Workflow diagrams (how scripts work together)
+- Output structure (JSON format, HTML sections)
+- Setup prerequisites (UWM, RAPL verification)
+- Known issues and troubleshooting
+- Interpreting results (CV%, charts, power models)
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+## Verifying Your Setup
 
-***
+### 1. Check User Workload Monitoring
 
-# Editing this README
+```bash
+# Verify Thanos querier route exists
+oc get route thanos-querier -n openshift-monitoring
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# Should show a route like: thanos-querier-openshift-monitoring.apps.<cluster-domain>
+```
 
-## Suggestions for a good README
+If the route doesn't exist, enable UWM in your cluster.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### 2. Check RAPL Zones
 
-## Name
-Choose a self-explaining name for your project.
+```bash
+# Exec into Kepler pod to check available RAPL zones
+oc exec -n kepler daemonset/kepler -- \
+  curl -s localhost:28282/metrics | grep 'kepler_node_cpu_watts' | head -10
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+You should see metrics with `path="aggregated-package"` or `path="package"` labels.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### 3. Check Kepler Metrics
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+# Query Thanos for Kepler node power metrics
+TOKEN=$(oc whoami -t)
+THANOS=$(oc get route thanos-querier -n openshift-monitoring -o jsonpath='{.spec.host}')
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+curl -s -k -H "Authorization: Bearer $TOKEN" \
+  "https://$THANOS/api/v1/query?query=kepler_node_cpu_watts" | jq .
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+You should see power readings for your nodes.
 
 ## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Contributions are welcome! Please ensure:
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+- All Python/shell files have SPDX headers
+- Code follows existing patterns (argparse for CLI, PromQL for queries)
+- HTML reports remain self-contained (no external dependencies except Chart.js CDN)
+- Markdown has blank lines around lists, code blocks, and headings
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Apache License 2.0 - See individual file headers for copyright details.
+
+## Project Status
+
+Active development. This tooling is used to validate Kepler power attribution accuracy and measurement stability on bare-metal OpenShift clusters.
